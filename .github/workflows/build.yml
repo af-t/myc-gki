@@ -536,7 +536,7 @@ jobs:
           fi
 
       - name: Upload Image + BuildInfo
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Image-6.12.38-android16-${{ matrix.date }}
           path: |
