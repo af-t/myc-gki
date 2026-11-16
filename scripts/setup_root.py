@@ -7,6 +7,13 @@ from pathlib import Path
 
 LATEST_RELEASE = "latest-release"
 
+# SUSFS kernel-side code is pinned to a pre-rebase susfs4ksu commit that still
+# targets android16-6.12.38. Root implementations that consume the newer
+# susfs UAPI (priority_uid_filter / sus_path_uid_filter) are incompatible with
+# it, so SUSFS is restricted to the flavours below.
+SUSFS_CAPABLE_FLAVORS = ("ksu", "bakasu", "resukisu")
+KSU_SUSFS_COMMIT = "0a1f3ff71719fa2d6ec15f5568dac27fdb957fcc"
+
 
 def latest_release_tag(repo: str) -> str:
     res = subprocess.run(
@@ -31,6 +38,8 @@ def latest_release_tag(repo: str) -> str:
 def resolve_commit(repo: str, ref: str, ref_kind: str) -> tuple[str, str]:
     if ref_kind == LATEST_RELEASE:
         ref = latest_release_tag(repo)
+    if re.fullmatch(r"[0-9a-f]{40}", ref):
+        return ref, ref
     if ref_kind in ("tag", LATEST_RELEASE):
         patterns = [f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}"]
     else:
@@ -57,18 +66,29 @@ def get_root_spec(root_flavor: str, with_susfs: bool) -> tuple[str, str, str, st
         return "", "", "", ""
 
     if root_flavor == "ksu":
+        if with_susfs:
+            return "https://github.com/tiann/KernelSU.git", KSU_SUSFS_COMMIT, "KernelSU", "branch"
         return "https://github.com/tiann/KernelSU.git", "main", "KernelSU", "branch"
     if root_flavor == "kowsu":
         if with_susfs:
-            raise ValueError("kowsu has no SUSFS integration; use ksu, ksunext, sukisu-ultra, or bakasu")
+            raise ValueError("kowsu has no SUSFS integration; use ksu or bakasu")
         return "https://github.com/KOWX712/KernelSU.git", "master", "KernelSU", "branch"
     if root_flavor == "ksunext":
         if with_susfs:
-            return "https://github.com/pershoot/KernelSU-Next.git", "dev-susfs", "KernelSU-Next", "branch"
+            raise ValueError(
+                "ksunext with SUSFS is not supported on android16-6.12.38: the pinned susfs4ksu "
+                "commit predates the priority_uid_filter UAPI used by KernelSU-Next dev-susfs; "
+                "use root_flavor=ksu or bakasu instead"
+            )
         return "https://github.com/KernelSU-Next/KernelSU-Next.git", LATEST_RELEASE, "KernelSU-Next", LATEST_RELEASE
     if root_flavor == "sukisu-ultra":
-        branch = "builtin" if with_susfs else "main"
-        return "https://github.com/SukiSU-Ultra/SukiSU-Ultra.git", branch, "SukiSU-Ultra", "branch"
+        if with_susfs:
+            raise ValueError(
+                "sukisu-ultra with SUSFS is not supported on android16-6.12.38: its builtin branch "
+                "requires the newer susfs4ksu UAPI and a pre-6.12 security_add_hooks signature; "
+                "use root_flavor=ksu or bakasu instead"
+            )
+        return "https://github.com/SukiSU-Ultra/SukiSU-Ultra.git", "main", "SukiSU-Ultra", "branch"
     if root_flavor in ("bakasu", "resukisu"):
         return "https://github.com/Baka-SU/BakaSU.git", "main", "BakaSU", "branch"
 
@@ -156,6 +176,9 @@ def setup_root(
             raise ValueError("with_susfs requires a root flavor; baseline has no KSU source")
         print("baseline selected; skipping root integration")
         return None
+
+    if with_susfs and root_flavor not in SUSFS_CAPABLE_FLAVORS:
+        raise ValueError(f"with_susfs is not supported for root_flavor={root_flavor}")
 
     repo, ref, dir_name, ref_kind = get_root_spec(root_flavor, with_susfs)
     root_dir = kernel_dir / dir_name

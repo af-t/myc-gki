@@ -5,6 +5,7 @@ from pathlib import Path
 from scripts.apply_fmrd import (
     apply_fmrd,
     apply_fmrd_defconfig,
+    detect_variant,
     find_common_dir,
     resolve_patch_file,
     wire_fmrd,
@@ -59,6 +60,24 @@ class TestApplyFmrd(unittest.TestCase):
     def test_resolve_patch_file_missing(self):
         with self.assertRaises(FileNotFoundError):
             resolve_patch_file(Path("/nonexistent/fmrd.patch"))
+
+    def test_detect_variant_base(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            (base / "include" / "linux").mkdir(parents=True)
+            self.assertEqual(detect_variant(base), "base")
+
+    def test_detect_variant_susfs(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            (base / "include" / "linux").mkdir(parents=True)
+            (base / "include" / "linux" / "susfs.h").write_text("/* susfs */")
+            self.assertEqual(detect_variant(base), "susfs")
+
+    def test_resolve_patch_file_susfs_variant(self):
+        patch = resolve_patch_file(None, "susfs")
+        self.assertTrue(patch.is_file())
+        self.assertEqual(patch.name, "fmrd-6.12-susfs.patch")
 
     def test_apply_fmrd_mock(self):
         with tempfile.TemporaryDirectory() as tmpdir:

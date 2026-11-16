@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.setup_root import (
+    KSU_SUSFS_COMMIT,
     LATEST_RELEASE,
     apply_flavor_quirks,
     get_root_spec,
@@ -20,6 +21,11 @@ class TestSetupRoot(unittest.TestCase):
         self.assertEqual(branch, "main")
         self.assertEqual(kind, "branch")
 
+        repo, ref, dir_name, kind = get_root_spec("ksu", True)
+        self.assertEqual(dir_name, "KernelSU")
+        self.assertEqual(ref, KSU_SUSFS_COMMIT)
+        self.assertEqual(kind, "branch")
+
         repo, branch, dir_name, kind = get_root_spec("kowsu", False)
         self.assertEqual(dir_name, "KernelSU")
         self.assertEqual(branch, "master")
@@ -34,14 +40,14 @@ class TestSetupRoot(unittest.TestCase):
         self.assertEqual(kind, LATEST_RELEASE)
         self.assertIn("KernelSU-Next/KernelSU-Next", repo)
 
-        repo, ref, dir_name, kind = get_root_spec("ksunext", True)
-        self.assertEqual(dir_name, "KernelSU-Next")
-        self.assertEqual(ref, "dev-susfs")
-        self.assertEqual(kind, "branch")
-        self.assertIn("pershoot/KernelSU-Next", repo)
+        with self.assertRaises(ValueError):
+            get_root_spec("ksunext", True)
 
-        repo, branch, dir_name, kind = get_root_spec("sukisu-ultra", True)
-        self.assertEqual(branch, "builtin")
+        repo, branch, dir_name, kind = get_root_spec("sukisu-ultra", False)
+        self.assertEqual(branch, "main")
+
+        with self.assertRaises(ValueError):
+            get_root_spec("sukisu-ultra", True)
 
         repo, branch, dir_name, kind = get_root_spec("bakasu", False)
         self.assertEqual(dir_name, "BakaSU")

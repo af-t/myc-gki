@@ -9,6 +9,14 @@ FMRD_OPTS = [
     "CONFIG_FMRD=y",
 ]
 
+# SUSFS rewrites the fs/namei.c regions FMRD hooks into, so the patch needs a
+# SUSFS-specific variant that anchors on the patched source layout.
+SUSFS_MARKER = "include/linux/susfs.h"
+PATCH_NAMES = {
+    "base": "fmrd-6.12.patch",
+    "susfs": "fmrd-6.12-susfs.patch",
+}
+
 
 def apply_fmrd_defconfig(defconfig_path: Path) -> None:
     lines = defconfig_path.read_text().splitlines(keepends=True)
@@ -39,18 +47,25 @@ def find_common_dir(kernel_dir: Path) -> Path:
     raise FileNotFoundError(f"Cannot find kernel common directory under {kernel_dir}")
 
 
-def resolve_patch_file(patch_arg: Path | None) -> Path:
+def detect_variant(common_dir: Path) -> str:
+    if (common_dir / SUSFS_MARKER).is_file():
+        return "susfs"
+    return "base"
+
+
+def resolve_patch_file(patch_arg: Path | None, variant: str = "base") -> Path:
     if patch_arg is not None:
         if not patch_arg.is_file():
             raise FileNotFoundError(f"FMRD patch file not found: {patch_arg}")
         return patch_arg.resolve()
 
+    name = PATCH_NAMES[variant]
     script_root = Path(__file__).resolve().parent.parent
-    default_patch = script_root / "patches" / "fmrd-6.12.patch"
+    default_patch = script_root / "patches" / name
     if default_patch.is_file():
         return default_patch
 
-    cwd_patch = Path.cwd() / "patches" / "fmrd-6.12.patch"
+    cwd_patch = Path.cwd() / "patches" / name
     if cwd_patch.is_file():
         return cwd_patch.resolve()
 
@@ -99,7 +114,9 @@ def apply_fmrd(
     defconfig_path: Path | None = None,
 ) -> str:
     common_dir = find_common_dir(kernel_dir)
-    patch_path = resolve_patch_file(patch_file)
+    variant = detect_variant(common_dir)
+    patch_path = resolve_patch_file(patch_file, variant)
+    print(f"fmrd_variant={variant} fmrd_patch={patch_path.name}")
 
     if (common_dir / ".git").is_dir():
         res = subprocess.run(

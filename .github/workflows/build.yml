@@ -77,7 +77,7 @@ on:
           - bakasu
         default: baseline
       with_susfs:
-        description: "Apply SUSFS root-hiding patches (requires a SUSFS-capable root flavor)"
+        description: "Apply SUSFS root-hiding patches (requires root_flavor=ksu or bakasu)"
         type: boolean
         default: false
       with_nomount:
