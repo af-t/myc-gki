@@ -31,7 +31,7 @@ def remove_protected_exports(kernel_dir: Path) -> None:
             flags=re.MULTILINE,
         )
         content = re.sub(
-            r'^[ \t]*protected_module_names_list[ \t]*=[ \t]*":gki_(?:aarch64|x86_64)_protected_module_names",?[ \t]*\n?',
+            r'^[ \t]*protected_module_names_list[ \t]*=[ \t]*":(?:gki|microdroid)_(?:aarch64|x86_64)_protected_module_names",?[ \t]*\n?',
             "",
             content,
             flags=re.MULTILINE,

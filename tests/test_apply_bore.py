@@ -3,8 +3,10 @@ import unittest
 from pathlib import Path
 
 from scripts.apply_bore import (
+    PATCH_NAMES,
     apply_bore,
     apply_bore_defconfig,
+    detect_sublevel,
     find_common_dir,
     resolve_patch_file,
 )
@@ -51,9 +53,33 @@ class TestApplyBore(unittest.TestCase):
                 find_common_dir(base)
 
     def test_resolve_patch_file_default(self):
-        patch = resolve_patch_file(None)
-        self.assertTrue(patch.is_file())
-        self.assertTrue(patch.name.endswith(".patch"))
+        for sublevel in ("38", "92"):
+            patch = resolve_patch_file(None, sublevel)
+            self.assertTrue(patch.is_file())
+            self.assertEqual(patch.name, f"bore-6.12.{sublevel}.patch")
+
+    def test_resolve_patch_file_every_sublevel_exists(self):
+        for sublevel in PATCH_NAMES:
+            self.assertTrue(resolve_patch_file(None, sublevel).is_file())
+
+    def test_resolve_patch_file_unknown_sublevel(self):
+        with self.assertRaises(ValueError):
+            resolve_patch_file(None, "58")
+        with self.assertRaises(ValueError):
+            resolve_patch_file(None)
+
+    def test_detect_sublevel(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            (base / "Makefile").write_text(
+                "# SPDX-License-Identifier: GPL-2.0\nVERSION = 6\nPATCHLEVEL = 12\nSUBLEVEL = 92\nEXTRAVERSION =\n"
+            )
+            self.assertEqual(detect_sublevel(base), "92")
+
+    def test_detect_sublevel_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaises(ValueError):
+                detect_sublevel(Path(tmpdir))
 
     def test_resolve_patch_file_missing(self):
         with self.assertRaises(FileNotFoundError):

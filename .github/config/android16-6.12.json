@@ -1,14 +1,19 @@
 {
   "version": "android16-6.12",
   "kernel": "6.12",
-  "sublevel": "38",
   "common_remote": "https://android.googlesource.com/kernel/common",
-  "common_tag": "android16-6.12-2025-09_r39",
-  "common_sha": "1ad7be92b3ed2e7d9c39f9b6d96bb91f1220c76d",
   "include": [
     {
       "sublevel": "38",
-      "date": "2025-09"
+      "date": "2025-09",
+      "common_tag": "android16-6.12-2025-09_r40",
+      "common_sha": "efff946a1b66c20ae94d9a0e95f05ec2659006dd"
+    },
+    {
+      "sublevel": "92",
+      "date": "2026-09",
+      "common_tag": "android16-6.12-2026-09_r24",
+      "common_sha": "500fcddf492f4af903b3fc69aeded4c79470e2ca"
     }
   ]
 }

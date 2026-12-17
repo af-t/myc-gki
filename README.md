@@ -29,18 +29,37 @@ This project integrates, adapts, and ports patches and techniques from the follo
 - **Wild-style / Kernel Bypass Techniques**
   Implementation techniques for module symbol CRC mismatch bypass and removing protected symbol restrictions.
 
-## Feature Combinations
+## Targets
 
-Some tweaks cannot be combined on the pinned `android16-6.12-2025-09_r39` (6.12.38) source:
+Each SPL in `.github/config/android16-6.12.json` is one build target with its own pinned `kernel/common` tag:
+
+| SPL | Common tag | Kernel | KMI generation |
+|---|---|---|---|
+| `2025-09` | `android16-6.12-2025-09_r40` | 6.12.38 | 5 |
+| `2026-09` | `android16-6.12-2026-09_r24` | 6.12.92 | 6 |
+
+Vendor modules only load on a kernel of the same KMI generation, so pick the SPL whose generation matches the firmware.
+
+Pieces that depend on the source are pinned per sublevel and selected with `--sublevel` (the workflow passes `matrix.sublevel`; scripts fall back to `SUBLEVEL` in the kernel `Makefile`):
+
+| Piece | 6.12.38 | 6.12.92 |
+|---|---|---|
+| BORE patch | `patches/bore-6.12.38.patch` (task_struct KABI slots 3-7) | `patches/bore-6.12.92.patch` (slots 4-8, slot 3 is used by ACK; reworked for `__pick_eevdf(cfs_rq, protect)`) |
+| FMRD patch | `patches/fmrd-6.12.patch` | `patches/fmrd-6.12.patch` |
+| FMRD patch with SUSFS | `patches/fmrd-6.12.38-susfs.patch` | `patches/fmrd-6.12.92-susfs.patch` |
+| susfs4ksu (`gki-android16-6.12`) | `acb92d4` (last commit before the branch was rebased onto 6.12.92) | `31aa0111` |
+| KernelSU with SUSFS | `0a1f3ff` | `6f02d301` |
+
+## Feature Combinations
 
 | Combination | Status | Reason |
 |---|---|---|
-| `with_susfs=true` with `root_flavor=ksu` | Supported | KernelSU is pinned to `0a1f3ff` so it matches the pinned susfs4ksu UAPI |
-| `with_susfs=true` with `root_flavor=bakasu` | Supported | BakaSU exposes the same `CONFIG_KSU_SUSFS_*` Kconfig as the pinned susfs |
-| `with_susfs=true` with `root_flavor=ksunext` | Rejected | KernelSU-Next `dev-susfs` expects the newer `priority_uid_filter` UAPI |
-| `with_susfs=true` with `root_flavor=sukisu-ultra` | Rejected | Its `builtin` branch needs the newer UAPI and a pre-6.12 `security_add_hooks` signature |
+| `with_susfs=true` with `root_flavor=ksu` | Supported | KernelSU is pinned to the commit the pinned susfs4ksu revision syncs its KernelSU patch with |
+| `with_susfs=true` with `root_flavor=bakasu` | Supported | BakaSU exposes the same `CONFIG_KSU_SUSFS_*` Kconfig as susfs4ksu |
+| `with_susfs=true` with `root_flavor=ksunext` | Rejected | KernelSU-Next ships its own SUSFS integration, not synced with the susfs4ksu commits pinned here |
+| `with_susfs=true` with `root_flavor=sukisu-ultra` | Rejected | Its `builtin` branch needs a pre-6.12 `security_add_hooks` signature, which no android16-6.12 sublevel has |
 | `with_susfs=true` with `root_flavor=kowsu` | Rejected | No SUSFS integration upstream |
-| `with_susfs=true` with `with_fmrd=true` | Supported | `patches/fmrd-6.12-susfs.patch` is applied automatically when SUSFS is present |
+| `with_susfs=true` with `with_fmrd=true` | Supported | The matching `patches/fmrd-6.12.<sublevel>-susfs.patch` is applied automatically when SUSFS is present |
 
 Rejected combinations fail fast in `scripts/setup_root.py` with an explicit error instead of a cryptic patch failure.
 

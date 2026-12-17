@@ -8,7 +8,13 @@ from pathlib import Path
 
 SUSFS_BRANCH = "gki-android16-6.12"
 SUSFS_REPO = "https://gitlab.com/simonpunk/susfs4ksu.git"
-SUSFS_COMMIT = "acb92d4abc922cac384a207744b2db40281a7c7f"
+# susfs4ksu rebased its gki-android16-6.12 branch onto 6.12.92 right after
+# acb92d4, so 6.12.38 stays on the last pre-rebase commit and 6.12.92 follows
+# the rebased branch. Keep in sync with KSU_SUSFS_COMMITS in setup_root.py.
+SUSFS_COMMITS = {
+    "38": "acb92d4abc922cac384a207744b2db40281a7c7f",
+    "92": "31aa0111a7ec3e6eaf7f02a9bf6fdb9a88b65c19",
+}
 
 SUSFS_OPTS = [
     "CONFIG_KSU_SUSFS=y",
@@ -22,6 +28,22 @@ SUSFS_OPTS = [
     "CONFIG_KSU_SUSFS_SUS_MAP=y",
     "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y",
 ]
+
+
+def detect_sublevel(common_dir: Path) -> str:
+    makefile = common_dir / "Makefile"
+    if makefile.is_file():
+        for line in makefile.read_text().splitlines()[:10]:
+            match = re.fullmatch(r"SUBLEVEL\s*=\s*(\d+)\s*", line)
+            if match:
+                return match.group(1)
+    raise ValueError(f"Cannot read SUBLEVEL from {makefile}")
+
+
+def susfs_commit_for(sublevel: str) -> str:
+    if sublevel not in SUSFS_COMMITS:
+        raise ValueError(f"No pinned susfs4ksu commit for sublevel {sublevel}; supported: {', '.join(sorted(SUSFS_COMMITS))}")
+    return SUSFS_COMMITS[sublevel]
 
 
 def apply_susfs_defconfig(defconfig_path: Path) -> None:
@@ -102,7 +124,12 @@ def apply_susfs(
     workspace_root: Path,
     root_flavor: str,
     susfs_dir: Path | None = None,
+    sublevel: str | None = None,
 ) -> str:
+    if sublevel is None:
+        sublevel = detect_sublevel(workspace_root / "kernel" / "common")
+    expected = susfs_commit_for(sublevel)
+
     if susfs_dir is None:
         susfs_dir = workspace_root / "susfs4ksu"
         if not susfs_dir.exists():
@@ -111,13 +138,15 @@ def apply_susfs(
                 check=True,
             )
             subprocess.run(
-                ["git", "-C", str(susfs_dir), "checkout", "--detach", SUSFS_COMMIT],
+                ["git", "-C", str(susfs_dir), "checkout", "--detach", expected],
                 check=True,
             )
 
     res = subprocess.run(["git", "-C", str(susfs_dir), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     sha = res.stdout.strip()
-    print(f"susfs_branch={SUSFS_BRANCH} susfs_commit={sha}")
+    print(f"susfs_branch={SUSFS_BRANCH} susfs_commit={sha} sublevel={sublevel}")
+    if sha != expected:
+        print(f"::warning::susfs4ksu is at {sha}, the commit pinned for sublevel {sublevel} is {expected}")
 
     github_env = os.environ.get("GITHUB_ENV")
     if github_env and Path(github_env).is_file():
@@ -156,10 +185,11 @@ def main() -> None:
     parser.add_argument("--workspace", type=Path, default=Path.cwd(), help="Workspace root (default: current dir)")
     parser.add_argument("--flavor", type=str, default="baseline", help="Root flavor (ksu, bakasu)")
     parser.add_argument("--susfs-dir", type=Path, default=None, help="Existing susfs4ksu repo directory")
+    parser.add_argument("--sublevel", type=str, default=None, help="Kernel sublevel that selects the pinned commit (default: read from Makefile)")
     args = parser.parse_args()
 
     try:
-        apply_susfs(args.workspace, args.flavor, args.susfs_dir)
+        apply_susfs(args.workspace, args.flavor, args.susfs_dir, args.sublevel)
         print("SUSFS applied")
     except Exception as exc:
         print(f"::error::{exc}", file=sys.stderr)

@@ -1,5 +1,6 @@
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -10,11 +11,18 @@ FMRD_OPTS = [
 ]
 
 # SUSFS rewrites the fs/namei.c regions FMRD hooks into, so the patch needs a
-# SUSFS-specific variant that anchors on the patched source layout.
+# SUSFS-specific variant that anchors on the patched source layout. The pinned
+# susfs4ksu commit differs per sublevel, so the SUSFS variant does too.
 SUSFS_MARKER = "include/linux/susfs.h"
 PATCH_NAMES = {
-    "base": "fmrd-6.12.patch",
-    "susfs": "fmrd-6.12-susfs.patch",
+    "base": {
+        "38": "fmrd-6.12.patch",
+        "92": "fmrd-6.12.patch",
+    },
+    "susfs": {
+        "38": "fmrd-6.12.38-susfs.patch",
+        "92": "fmrd-6.12.92-susfs.patch",
+    },
 }
 
 
@@ -53,13 +61,26 @@ def detect_variant(common_dir: Path) -> str:
     return "base"
 
 
-def resolve_patch_file(patch_arg: Path | None, variant: str = "base") -> Path:
+def detect_sublevel(common_dir: Path) -> str:
+    makefile = common_dir / "Makefile"
+    if makefile.is_file():
+        for line in makefile.read_text().splitlines()[:10]:
+            match = re.fullmatch(r"SUBLEVEL\s*=\s*(\d+)\s*", line)
+            if match:
+                return match.group(1)
+    raise ValueError(f"Cannot read SUBLEVEL from {makefile}")
+
+
+def resolve_patch_file(patch_arg: Path | None, variant: str = "base", sublevel: str | None = None) -> Path:
     if patch_arg is not None:
         if not patch_arg.is_file():
             raise FileNotFoundError(f"FMRD patch file not found: {patch_arg}")
         return patch_arg.resolve()
 
-    name = PATCH_NAMES[variant]
+    names = PATCH_NAMES[variant]
+    if sublevel not in names:
+        raise ValueError(f"No FMRD {variant} patch for sublevel {sublevel}; supported: {', '.join(sorted(names))}")
+    name = names[sublevel]
     script_root = Path(__file__).resolve().parent.parent
     default_patch = script_root / "patches" / name
     if default_patch.is_file():
@@ -112,10 +133,13 @@ def apply_fmrd(
     kernel_dir: Path,
     patch_file: Path | None = None,
     defconfig_path: Path | None = None,
+    sublevel: str | None = None,
 ) -> str:
     common_dir = find_common_dir(kernel_dir)
     variant = detect_variant(common_dir)
-    patch_path = resolve_patch_file(patch_file, variant)
+    if patch_file is None and sublevel is None:
+        sublevel = detect_sublevel(common_dir)
+    patch_path = resolve_patch_file(patch_file, variant, sublevel)
     print(f"fmrd_variant={variant} fmrd_patch={patch_path.name}")
 
     if (common_dir / ".git").is_dir():
@@ -172,7 +196,7 @@ def main() -> None:
         "--patch-file",
         type=Path,
         default=None,
-        help="Path to fmrd-6.12.patch (default: patches/fmrd-6.12.patch)",
+        help="Path to an FMRD patch (default: picked by variant and sublevel from patches/)",
     )
     parser.add_argument(
         "--defconfig",
@@ -180,10 +204,16 @@ def main() -> None:
         default=None,
         help="Optional explicit path to gki_defconfig",
     )
+    parser.add_argument(
+        "--sublevel",
+        type=str,
+        default=None,
+        help="Kernel sublevel that selects the patch (default: read from Makefile)",
+    )
     args = parser.parse_args()
 
     try:
-        ver = apply_fmrd(args.kernel_dir, args.patch_file, args.defconfig)
+        ver = apply_fmrd(args.kernel_dir, args.patch_file, args.defconfig, args.sublevel)
         print(f"FMRD v{ver} applied successfully")
     except Exception as exc:
         print(f"::error::{exc}", file=sys.stderr)

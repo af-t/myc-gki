@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.setup_root import (
-    KSU_SUSFS_COMMIT,
+    KSU_SUSFS_COMMITS,
     LATEST_RELEASE,
     apply_flavor_quirks,
     get_root_spec,
@@ -21,10 +21,17 @@ class TestSetupRoot(unittest.TestCase):
         self.assertEqual(branch, "main")
         self.assertEqual(kind, "branch")
 
-        repo, ref, dir_name, kind = get_root_spec("ksu", True)
-        self.assertEqual(dir_name, "KernelSU")
-        self.assertEqual(ref, KSU_SUSFS_COMMIT)
-        self.assertEqual(kind, "branch")
+        for sublevel in ("38", "92"):
+            repo, ref, dir_name, kind = get_root_spec("ksu", True, sublevel)
+            self.assertEqual(dir_name, "KernelSU")
+            self.assertEqual(ref, KSU_SUSFS_COMMITS[sublevel])
+            self.assertEqual(kind, "branch")
+        self.assertNotEqual(KSU_SUSFS_COMMITS["38"], KSU_SUSFS_COMMITS["92"])
+
+        with self.assertRaises(ValueError):
+            get_root_spec("ksu", True, "58")
+        with self.assertRaises(ValueError):
+            get_root_spec("ksu", True)
 
         repo, branch, dir_name, kind = get_root_spec("kowsu", False)
         self.assertEqual(dir_name, "KernelSU")

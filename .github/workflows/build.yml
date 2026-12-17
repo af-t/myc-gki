@@ -1,6 +1,8 @@
 name: Build kernel
 
-# Personal GKI build: stock AOSP android16-6.12, pinned to common tag 6.12.38 + SPL 2025-09.
+# Personal GKI build: stock AOSP android16-6.12, one target per SPL in .github/config/android16-6.12.json:
+# 2025-09 = common tag android16-6.12-2025-09_r40 (6.12.38, KMI generation 5),
+# 2026-09 = common tag android16-6.12-2026-09_r24 (6.12.92, KMI generation 6).
 # Repo/manifest sync for the full tree, then pin kernel/common to the config tag/SHA.
 # Optional root (KSU variants) and SUSFS via workflow inputs; default is unrooted.
 # Manual trigger only; builds run in CI.
@@ -14,7 +16,8 @@ on:
         options:
           - All
           - 2025-09
-        default: 2025-09
+          - 2026-09
+        default: 2026-09
       use_cache:
         description: "Enable bazel cache (actions/cache)"
         type: boolean
@@ -200,8 +203,9 @@ jobs:
           set -euo pipefail
           CONFIG="$GITHUB_WORKSPACE/.github/config/android16-6.12.json"
           REMOTE="$(jq -r '.common_remote' "$CONFIG")"
-          TAG="$(jq -r '.common_tag' "$CONFIG")"
-          PINNED_SHA="$(jq -r '.common_sha // empty' "$CONFIG")"
+          TAG="${{ matrix.common_tag }}"
+          PINNED_SHA="${{ matrix.common_sha }}"
+          [ -n "$TAG" ] || { echo "::error::No common_tag for SPL ${{ matrix.date }} in $CONFIG" >&2; exit 1; }
           BR="common-android16-6.12-${{ matrix.date }}"
           REUSE=0
           if [ "${USE_SOURCE_CACHE:-}" = "true" ] && [ -d kernel/.repo ]; then
@@ -266,14 +270,15 @@ jobs:
           path: kernel
           key: kernel-src-android16-6.12-${{ matrix.sublevel }}-${{ matrix.date }}-${{ hashFiles('.github/config/android16-6.12.json') }}
 
-      - name: Verify pin 6.12.38
+      - name: Verify pinned kernel version
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
           set -euo pipefail
           V="$(make kernelversion)"
           echo "kernelversion=$V"
-          echo "$V" | grep -q '^6\.12\.38' || { echo "::error::Expected 6.12.38, got $V"; exit 1; }
+          WANT="6.12.${{ matrix.sublevel }}"
+          [ "$V" = "$WANT" ] || { echo "::error::Expected $WANT, got $V"; exit 1; }
           git log -1 --format='%H %cI %s'
           echo "$V" > "$GITHUB_WORKSPACE/kernelversion.txt"
 
@@ -329,10 +334,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /home/runner/.cache/bazel
-          key: bazel-android16-6.12.38-${{ matrix.date }}-${{ hashFiles('.github/workflows/build.yml') }}
+          key: bazel-android16-6.12.${{ matrix.sublevel }}-${{ matrix.date }}-${{ hashFiles('.github/workflows/build.yml') }}
           restore-keys: |
-            bazel-android16-6.12.38-${{ matrix.date }}-
-            bazel-android16-6.12.38-
+            bazel-android16-6.12.${{ matrix.sublevel }}-${{ matrix.date }}-
+            bazel-android16-6.12.${{ matrix.sublevel }}-
             bazel-
 
       - name: Glibc >= 2.38 fix (resolve_btfids)
@@ -359,14 +364,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/setup_root.py --kernel-dir kernel --flavor "${{ inputs.root_flavor }}" ${{ inputs.with_susfs && '--with-susfs' || '' }}
+          python3 scripts/setup_root.py --kernel-dir kernel --sublevel "${{ matrix.sublevel }}" --flavor "${{ inputs.root_flavor }}" ${{ inputs.with_susfs && '--with-susfs' || '' }}
 
       - name: Apply SUSFS patches
         if: inputs.with_susfs
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/apply_susfs.py --workspace . --flavor "${{ inputs.root_flavor }}"
+          python3 scripts/apply_susfs.py --workspace . --sublevel "${{ matrix.sublevel }}" --flavor "${{ inputs.root_flavor }}"
 
       - name: Apply NoMount
         if: inputs.with_nomount
@@ -380,14 +385,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/apply_bore.py --kernel-dir kernel
+          python3 scripts/apply_bore.py --kernel-dir kernel --sublevel "${{ matrix.sublevel }}"
 
       - name: Apply FMRD
         if: inputs.with_fmrd
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/apply_fmrd.py --kernel-dir kernel
+          python3 scripts/apply_fmrd.py --kernel-dir kernel --sublevel "${{ matrix.sublevel }}"
 
       - name: Apply config fragment
         shell: bash
@@ -425,7 +430,7 @@ jobs:
             DATE="unknown"
             MSG="unknown"
           fi
-          TAG="$(jq -r '.common_tag' .github/config/android16-6.12.json)"
+          TAG="${{ matrix.common_tag }}"
           REMOTE="$(jq -r '.common_remote' .github/config/android16-6.12.json)"
           FRAG_SHA="$(sha256sum configs/baseline.fragment | awk '{print $1}')"
           NOTES="stock (no root, no tweaks)"
@@ -455,7 +460,7 @@ jobs:
             fi
           fi
           cat > dist/BuildInfo.txt <<EOF
-          version=6.12.38-android16-${{ matrix.date }}
+          version=6.12.${{ matrix.sublevel }}-android16-${{ matrix.date }}
           common_remote=$REMOTE
           common_tag=$TAG
           common_sha=$SHA
@@ -538,7 +543,7 @@ jobs:
       - name: Upload Image + BuildInfo
         uses: actions/upload-artifact@v6
         with:
-          name: Image-6.12.38-android16-${{ matrix.date }}
+          name: Image-6.12.${{ matrix.sublevel }}-android16-${{ matrix.date }}
           path: |
             dist/Image
             dist/BuildInfo.txt

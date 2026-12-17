@@ -7,12 +7,26 @@ from pathlib import Path
 
 LATEST_RELEASE = "latest-release"
 
-# SUSFS kernel-side code is pinned to a pre-rebase susfs4ksu commit that still
-# targets android16-6.12.38. Root implementations that consume the newer
-# susfs UAPI (priority_uid_filter / sus_path_uid_filter) are incompatible with
-# it, so SUSFS is restricted to the flavours below.
+# SUSFS kernel-side code is pinned per sublevel in apply_susfs.py: 6.12.38 uses
+# the last susfs4ksu commit before its rebase onto 6.12.92, 6.12.92 follows the
+# rebased branch. With SUSFS, KernelSU is pinned to the commit each susfs4ksu
+# revision syncs its 10_enable_susfs_for_ksu.patch with. SUSFS is restricted to
+# the flavours below.
 SUSFS_CAPABLE_FLAVORS = ("ksu", "bakasu", "resukisu")
-KSU_SUSFS_COMMIT = "0a1f3ff71719fa2d6ec15f5568dac27fdb957fcc"
+KSU_SUSFS_COMMITS = {
+    "38": "0a1f3ff71719fa2d6ec15f5568dac27fdb957fcc",
+    "92": "6f02d30148555d8bed2ac4a2da8e8063013bfa59",
+}
+
+
+def detect_sublevel(common_dir: Path) -> str:
+    makefile = common_dir / "Makefile"
+    if makefile.is_file():
+        for line in makefile.read_text().splitlines()[:10]:
+            match = re.fullmatch(r"SUBLEVEL\s*=\s*(\d+)\s*", line)
+            if match:
+                return match.group(1)
+    raise ValueError(f"Cannot read SUBLEVEL from {makefile}")
 
 
 def latest_release_tag(repo: str) -> str:
@@ -59,7 +73,7 @@ def resolve_commit(repo: str, ref: str, ref_kind: str) -> tuple[str, str]:
     return commit, ref
 
 
-def get_root_spec(root_flavor: str, with_susfs: bool) -> tuple[str, str, str, str]:
+def get_root_spec(root_flavor: str, with_susfs: bool, sublevel: str | None = None) -> tuple[str, str, str, str]:
     if root_flavor == "baseline":
         if with_susfs:
             raise ValueError("with_susfs requires a root flavor; baseline has no KSU source")
@@ -67,7 +81,12 @@ def get_root_spec(root_flavor: str, with_susfs: bool) -> tuple[str, str, str, st
 
     if root_flavor == "ksu":
         if with_susfs:
-            return "https://github.com/tiann/KernelSU.git", KSU_SUSFS_COMMIT, "KernelSU", "branch"
+            if sublevel not in KSU_SUSFS_COMMITS:
+                raise ValueError(
+                    f"No KernelSU commit pinned for SUSFS on sublevel {sublevel}; "
+                    f"supported: {', '.join(sorted(KSU_SUSFS_COMMITS))}"
+                )
+            return "https://github.com/tiann/KernelSU.git", KSU_SUSFS_COMMITS[sublevel], "KernelSU", "branch"
         return "https://github.com/tiann/KernelSU.git", "main", "KernelSU", "branch"
     if root_flavor == "kowsu":
         if with_susfs:
@@ -76,16 +95,16 @@ def get_root_spec(root_flavor: str, with_susfs: bool) -> tuple[str, str, str, st
     if root_flavor == "ksunext":
         if with_susfs:
             raise ValueError(
-                "ksunext with SUSFS is not supported on android16-6.12.38: the pinned susfs4ksu "
-                "commit predates the priority_uid_filter UAPI used by KernelSU-Next dev-susfs; "
+                "ksunext with SUSFS is not supported: KernelSU-Next ships its own SUSFS "
+                "integration, which is not synced with the susfs4ksu commits pinned here; "
                 "use root_flavor=ksu or bakasu instead"
             )
         return "https://github.com/KernelSU-Next/KernelSU-Next.git", LATEST_RELEASE, "KernelSU-Next", LATEST_RELEASE
     if root_flavor == "sukisu-ultra":
         if with_susfs:
             raise ValueError(
-                "sukisu-ultra with SUSFS is not supported on android16-6.12.38: its builtin branch "
-                "requires the newer susfs4ksu UAPI and a pre-6.12 security_add_hooks signature; "
+                "sukisu-ultra with SUSFS is not supported: its builtin branch requires a "
+                "pre-6.12 security_add_hooks signature, which no android16-6.12 sublevel has; "
                 "use root_flavor=ksu or bakasu instead"
             )
         return "https://github.com/SukiSU-Ultra/SukiSU-Ultra.git", "main", "SukiSU-Ultra", "branch"
@@ -170,6 +189,7 @@ def setup_root(
     root_flavor: str,
     with_susfs: bool,
     commit: str | None = None,
+    sublevel: str | None = None,
 ) -> str | None:
     if root_flavor == "baseline":
         if with_susfs:
@@ -180,7 +200,9 @@ def setup_root(
     if with_susfs and root_flavor not in SUSFS_CAPABLE_FLAVORS:
         raise ValueError(f"with_susfs is not supported for root_flavor={root_flavor}")
 
-    repo, ref, dir_name, ref_kind = get_root_spec(root_flavor, with_susfs)
+    if with_susfs and sublevel is None:
+        sublevel = detect_sublevel(kernel_dir / "common")
+    repo, ref, dir_name, ref_kind = get_root_spec(root_flavor, with_susfs, sublevel)
     root_dir = kernel_dir / dir_name
 
     for cand in ["KernelSU", "KernelSU-Next", "ReSukiSU", "SukiSU-Ultra"]:
@@ -223,10 +245,11 @@ def main() -> None:
     parser.add_argument("--flavor", type=str, default="baseline", help="Root flavor (baseline, ksu, kowsu, ksunext, sukisu-ultra, bakasu)")
     parser.add_argument("--with-susfs", action="store_true", help="Enable SUSFS compatibility")
     parser.add_argument("--commit", type=str, default=None, help="Explicit commit SHA")
+    parser.add_argument("--sublevel", type=str, default=None, help="Kernel sublevel for the SUSFS KernelSU pin (default: read from Makefile)")
     args = parser.parse_args()
 
     try:
-        setup_root(args.kernel_dir, args.flavor, args.with_susfs, args.commit)
+        setup_root(args.kernel_dir, args.flavor, args.with_susfs, args.commit, args.sublevel)
     except Exception as exc:
         print(f"::error::{exc}", file=sys.stderr)
         sys.exit(1)
