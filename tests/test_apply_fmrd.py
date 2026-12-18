@@ -53,14 +53,16 @@ class TestApplyFmrd(unittest.TestCase):
                 find_common_dir(base)
 
     def test_resolve_patch_file_default(self):
-        for sublevel in ("38", "92"):
+        for sublevel in ("38", "58", "92"):
             patch = resolve_patch_file(None, "base", sublevel)
             self.assertTrue(patch.is_file())
             self.assertEqual(patch.name, "fmrd-6.12.patch")
 
     def test_resolve_patch_file_unknown_sublevel(self):
         with self.assertRaises(ValueError):
-            resolve_patch_file(None, "base", "58")
+            resolve_patch_file(None, "base", "1")
+        with self.assertRaises(ValueError):
+            resolve_patch_file(None, "susfs", "58")
         with self.assertRaises(ValueError):
             resolve_patch_file(None, "susfs")
 

@@ -14,6 +14,7 @@ BORE_OPTS = [
 # differ between ACK releases, so each pinned sublevel has its own patch.
 PATCH_NAMES = {
     "38": "bore-6.12.38.patch",
+    "58": "bore-6.12.58.patch",
     "92": "bore-6.12.92.patch",
 }
 

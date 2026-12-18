@@ -36,19 +36,20 @@ Each SPL in `.github/config/android16-6.12.json` is one build target with its ow
 | SPL | Common tag | Kernel | KMI generation |
 |---|---|---|---|
 | `2025-09` | `android16-6.12-2025-09_r40` | 6.12.38 | 5 |
+| `2025-12` | `android16-6.12-2025-12_r53` | 6.12.58 | 6 |
 | `2026-09` | `android16-6.12-2026-09_r24` | 6.12.92 | 6 |
 
 Vendor modules only load on a kernel of the same KMI generation, so pick the SPL whose generation matches the firmware.
 
 Pieces that depend on the source are pinned per sublevel and selected with `--sublevel` (the workflow passes `matrix.sublevel`; scripts fall back to `SUBLEVEL` in the kernel `Makefile`):
 
-| Piece | 6.12.38 | 6.12.92 |
-|---|---|---|
-| BORE patch | `patches/bore-6.12.38.patch` (task_struct KABI slots 3-7) | `patches/bore-6.12.92.patch` (slots 4-8, slot 3 is used by ACK; reworked for `__pick_eevdf(cfs_rq, protect)`) |
-| FMRD patch | `patches/fmrd-6.12.patch` | `patches/fmrd-6.12.patch` |
-| FMRD patch with SUSFS | `patches/fmrd-6.12.38-susfs.patch` | `patches/fmrd-6.12.92-susfs.patch` |
-| susfs4ksu (`gki-android16-6.12`) | `acb92d4` (last commit before the branch was rebased onto 6.12.92) | `31aa0111` |
-| KernelSU with SUSFS | `0a1f3ff` | `6f02d301` |
+| Piece | 6.12.38 | 6.12.58 | 6.12.92 |
+|---|---|---|---|
+| BORE patch | `patches/bore-6.12.38.patch` (task_struct KABI slots 3-7) | `patches/bore-6.12.58.patch` (slots 4-8, ported from the 6.12.92 patch) | `patches/bore-6.12.92.patch` (slots 4-8, slot 3 is used by ACK; reworked for `__pick_eevdf(cfs_rq, protect)`) |
+| FMRD patch | `patches/fmrd-6.12.patch` | `patches/fmrd-6.12.patch` | `patches/fmrd-6.12.patch` |
+| FMRD patch with SUSFS | `patches/fmrd-6.12.38-susfs.patch` | not supported | `patches/fmrd-6.12.92-susfs.patch` |
+| susfs4ksu (`gki-android16-6.12`) | `acb92d4` (last commit before the branch was rebased onto 6.12.92) | not supported | `31aa0111` |
+| KernelSU with SUSFS | `0a1f3ff` | not supported | `6f02d301` |
 
 ## Feature Combinations
 

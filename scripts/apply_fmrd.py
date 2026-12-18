@@ -17,6 +17,7 @@ SUSFS_MARKER = "include/linux/susfs.h"
 PATCH_NAMES = {
     "base": {
         "38": "fmrd-6.12.patch",
+        "58": "fmrd-6.12.patch",
         "92": "fmrd-6.12.patch",
     },
     "susfs": {

@@ -2,6 +2,7 @@ name: Build kernel
 
 # Personal GKI build: stock AOSP android16-6.12, one target per SPL in .github/config/android16-6.12.json:
 # 2025-09 = common tag android16-6.12-2025-09_r40 (6.12.38, KMI generation 5),
+# 2025-12 = common tag android16-6.12-2025-12_r53 (6.12.58, KMI generation 6),
 # 2026-09 = common tag android16-6.12-2026-09_r24 (6.12.92, KMI generation 6).
 # Repo/manifest sync for the full tree, then pin kernel/common to the config tag/SHA.
 # Optional root (KSU variants) and SUSFS via workflow inputs; default is unrooted.
@@ -16,6 +17,7 @@ on:
         options:
           - All
           - 2025-09
+          - 2025-12
           - 2026-09
         default: 2026-09
       use_cache:

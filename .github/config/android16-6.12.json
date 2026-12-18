@@ -10,6 +10,12 @@
       "common_sha": "efff946a1b66c20ae94d9a0e95f05ec2659006dd"
     },
     {
+      "sublevel": "58",
+      "date": "2025-12",
+      "common_tag": "android16-6.12-2025-12_r53",
+      "common_sha": "59d87130986d0a57ef63b29b5e823ed093472d5a"
+    },
+    {
       "sublevel": "92",
       "date": "2026-09",
       "common_tag": "android16-6.12-2026-09_r24",
