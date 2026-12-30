@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.fix_vendor_page_refcount import NEW, fix_vendor_page_refcount
+from scripts.fix_vendor_page_refcount import HOOKS, NEW, fix_vendor_page_refcount
 
-HOOK_SITE = (
+RECLAIM_SITE = (
     "\ttrace_android_vh_alloc_pages_reclaim_bypass(gfp_mask, order,\n"
     "\t\talloc_flags, ac->migratetype, &page);\n"
     "\n"
@@ -14,6 +14,18 @@ HOOK_SITE = (
     "\tif (direct_reclaim_retries < ULONG_MAX)\n"
     "\t\tdirect_reclaim_retries++;\n"
 )
+
+FAILURE_SITE = (
+    "fail:\n"
+    "\ttrace_android_vh_alloc_pages_failure_bypass(gfp_mask, order,\n"
+    "\t\talloc_flags, ac->migratetype, &page);\n"
+    "\tif (page)\n"
+    "\t\tgoto got_pg;\n"
+    "\n"
+    "\twarn_alloc(gfp_mask, ac->nodemask,\n"
+)
+
+HOOK_SITE = RECLAIM_SITE + FAILURE_SITE
 
 HOOK_NEW = (
     "inline void post_alloc_hook(struct page *page, unsigned int order,\n"
@@ -58,9 +70,10 @@ class TestFixVendorPageRefcount(unittest.TestCase):
             self.assertEqual(fix_vendor_page_refcount(base), "patched")
 
             content = target.read_text()
-            self.assertIn(NEW, content)
+            for hook in HOOKS:
+                self.assertEqual(content.count(NEW.format(hook=hook)), 1)
             self.assertNotIn("\tif (page)\n\t\tgoto got_pg;\n", content)
-            self.assertEqual(content.count("set_page_refcounted(page);"), 2)
+            self.assertEqual(content.count("set_page_refcounted(page);"), 1 + len(HOOKS))
 
     def test_skips_when_post_alloc_hook_sets_refcount(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -83,21 +96,26 @@ class TestFixVendorPageRefcount(unittest.TestCase):
             self.assertEqual(target.read_text(), once)
 
     def test_missing_hook_fails(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            base = Path(tmpdir)
-            write_tree(base, HOOK_NEW)
+        for site in ("", RECLAIM_SITE, FAILURE_SITE):
+            with self.subTest(site=site), tempfile.TemporaryDirectory() as tmpdir:
+                base = Path(tmpdir)
+                body = HOOK_NEW + "\n" + site
+                target = write_tree(base, body)
 
-            with self.assertRaises(ValueError):
-                fix_vendor_page_refcount(base)
+                with self.assertRaises(ValueError):
+                    fix_vendor_page_refcount(base)
+                self.assertEqual(target.read_text(), body)
 
     def test_unexpected_code_after_hook_fails(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            base = Path(tmpdir)
-            site = HOOK_SITE.replace("\n\tif (page)\n", "\n\tfoo();\n\tif (page)\n")
-            write_tree(base, HOOK_NEW + "\n" + site)
+        for good, other in ((RECLAIM_SITE, FAILURE_SITE), (FAILURE_SITE, RECLAIM_SITE)):
+            with self.subTest(site=good), tempfile.TemporaryDirectory() as tmpdir:
+                base = Path(tmpdir)
+                bad = good.replace("\tif (page)\n", "\tfoo();\n\tif (page)\n")
+                self.assertNotEqual(bad, good)
+                write_tree(base, HOOK_NEW + "\n" + bad + other)
 
-            with self.assertRaises(ValueError):
-                fix_vendor_page_refcount(base)
+                with self.assertRaises(ValueError):
+                    fix_vendor_page_refcount(base)
 
     def test_missing_target_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
