@@ -71,13 +71,14 @@ on:
         type: boolean
         default: true
       root_flavor:
-        description: "Root implementation (baseline = no root)"
+        description: "Root implementation (baseline = no root; ksunext-dev also ships the manager APK)"
         type: choice
         options:
           - baseline
           - ksu
           - kowsu
           - ksunext
+          - ksunext-dev
           - sukisu-ultra
           - bakasu
         default: baseline
@@ -161,6 +162,16 @@ jobs:
             echo "brand_name=${{ inputs.brand_name }}"
             echo "spoof_sublevel=${{ inputs.spoof_sublevel }}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Runs before the long source sync so that a missing APK fails early.
+      - name: Fetch KernelSU-Next dev manager
+        if: inputs.root_flavor == 'ksunext-dev'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.KSUN_ARTIFACT_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/fetch_ksunext_manager.py --output-dir dist
 
       - name: Free disk space
         if: inputs.free_disk_space
@@ -372,7 +383,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/setup_root.py --kernel-dir kernel --sublevel "${{ matrix.sublevel }}" --flavor "${{ inputs.root_flavor }}" ${{ inputs.with_susfs && '--with-susfs' || '' }}
+          python3 scripts/setup_root.py --kernel-dir kernel --sublevel "${{ matrix.sublevel }}" --flavor "${{ inputs.root_flavor }}" ${MANAGER_COMMIT:+--commit "$MANAGER_COMMIT"} ${{ inputs.with_susfs && '--with-susfs' || '' }}
 
       - name: Apply SUSFS patches
         if: inputs.with_susfs
@@ -491,6 +502,8 @@ jobs:
           with_bore=${{ inputs.with_bore }}
           with_fmrd=${{ inputs.with_fmrd }}
           root_commit=${ROOT_COMMIT:-}
+          manager_apk=${MANAGER_APK:-}
+          manager_run=${MANAGER_RUN:-}
           susfs_commit=${SUSFS_COMMIT:-}
           nomount_commit=${NOMOUNT_COMMIT:-}
           bore_version=${BORE_VERSION:-}
@@ -554,6 +567,7 @@ jobs:
           name: Image-6.12.${{ matrix.sublevel }}-android16-${{ matrix.date }}
           path: |
             dist/Image
+            dist/*.apk
             dist/BuildInfo.txt
             kernelversion.txt
           if-no-files-found: error

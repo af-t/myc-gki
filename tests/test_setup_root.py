@@ -50,6 +50,15 @@ class TestSetupRoot(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_root_spec("ksunext", True)
 
+        dev_repo, ref, dir_name, kind = get_root_spec("ksunext-dev", False)
+        self.assertEqual(dev_repo, repo)
+        self.assertEqual(ref, "dev")
+        self.assertEqual(dir_name, "KernelSU-Next")
+        self.assertEqual(kind, "branch")
+
+        with self.assertRaises(ValueError):
+            get_root_spec("ksunext-dev", True)
+
         repo, branch, dir_name, kind = get_root_spec("sukisu-ultra", False)
         self.assertEqual(branch, "main")
 
@@ -151,10 +160,11 @@ class TestSetupRoot(unittest.TestCase):
             dummy_src = base / "KernelSU-Next" / "kernel"
             dummy_src.mkdir(parents=True)
             kbuild = dummy_src / "Kbuild"
-            kbuild.write_text('$(error "KernelSU requires either CONFIG_KPROBES=y or CONFIG_KSU_SUSFS=y")')
 
-            apply_flavor_quirks("ksunext", base, dummy_src)
-            self.assertIn("$(warning", kbuild.read_text())
+            for flavor in ("ksunext", "ksunext-dev"):
+                kbuild.write_text('$(error "KernelSU requires either CONFIG_KPROBES=y or CONFIG_KSU_SUSFS=y")')
+                apply_flavor_quirks(flavor, base, dummy_src)
+                self.assertIn("$(warning", kbuild.read_text())
 
 
 if __name__ == "__main__":

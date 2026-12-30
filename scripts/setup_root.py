@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 LATEST_RELEASE = "latest-release"
+KSUNEXT_FLAVORS = ("ksunext", "ksunext-dev")
 
 # SUSFS kernel-side code is pinned per sublevel in apply_susfs.py: 6.12.38 uses
 # the last susfs4ksu commit before its rebase onto 6.12.92, 6.12.92 follows the
@@ -92,13 +93,15 @@ def get_root_spec(root_flavor: str, with_susfs: bool, sublevel: str | None = Non
         if with_susfs:
             raise ValueError("kowsu has no SUSFS integration; use ksu or bakasu")
         return "https://github.com/KOWX712/KernelSU.git", "master", "KernelSU", "branch"
-    if root_flavor == "ksunext":
+    if root_flavor in KSUNEXT_FLAVORS:
         if with_susfs:
             raise ValueError(
-                "ksunext with SUSFS is not supported: KernelSU-Next ships its own SUSFS "
+                f"{root_flavor} with SUSFS is not supported: KernelSU-Next ships its own SUSFS "
                 "integration, which is not synced with the susfs4ksu commits pinned here; "
                 "use root_flavor=ksu or bakasu instead"
             )
+        if root_flavor == "ksunext-dev":
+            return "https://github.com/KernelSU-Next/KernelSU-Next.git", "dev", "KernelSU-Next", "branch"
         return "https://github.com/KernelSU-Next/KernelSU-Next.git", LATEST_RELEASE, "KernelSU-Next", LATEST_RELEASE
     if root_flavor == "sukisu-ultra":
         if with_susfs:
@@ -151,7 +154,7 @@ def wire_kernelsu(kernel_dir: Path, source_dir: Path) -> None:
 def apply_flavor_quirks(root_flavor: str, kernel_dir: Path, source_dir: Path) -> None:
     defconfig = kernel_dir / "common" / "arch" / "arm64" / "configs" / "gki_defconfig"
 
-    if root_flavor == "ksunext":
+    if root_flavor in KSUNEXT_FLAVORS:
         kbuild = source_dir / "Kbuild"
         if kbuild.is_file():
             content = kbuild.read_text()
@@ -242,7 +245,7 @@ def setup_root(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Integrate root implementation (KernelSU variants).")
     parser.add_argument("--kernel-dir", type=Path, default=Path("kernel"), help="Path to kernel root (default: kernel)")
-    parser.add_argument("--flavor", type=str, default="baseline", help="Root flavor (baseline, ksu, kowsu, ksunext, sukisu-ultra, bakasu)")
+    parser.add_argument("--flavor", type=str, default="baseline", help="Root flavor (baseline, ksu, kowsu, ksunext, ksunext-dev, sukisu-ultra, bakasu)")
     parser.add_argument("--with-susfs", action="store_true", help="Enable SUSFS compatibility")
     parser.add_argument("--commit", type=str, default=None, help="Explicit commit SHA")
     parser.add_argument("--sublevel", type=str, default=None, help="Kernel sublevel for the SUSFS KernelSU pin (default: read from Makefile)")
