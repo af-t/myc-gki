@@ -331,6 +331,12 @@ jobs:
           set -euo pipefail
           python3 scripts/patch_version_bypass.py --kernel-dir kernel/common
 
+      - name: Fix vendor page refcount
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/fix_vendor_page_refcount.py --kernel-dir kernel/common
+
       - name: Restore bazel cache
         if: inputs.use_cache
         uses: actions/cache@v6

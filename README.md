@@ -51,6 +51,10 @@ Pieces that depend on the source are pinned per sublevel and selected with `--su
 | susfs4ksu (`gki-android16-6.12`) | `acb92d4` (last commit before the branch was rebased onto 6.12.92) | not supported | `31aa0111` |
 | KernelSU with SUSFS | `0a1f3ff` | not supported | `6f02d301` |
 
+## Vendor Fixes
+
+`scripts/fix_vendor_page_refcount.py` runs on every target. Since 6.12.78 (upstream `8fd10a892a8d`), `post_alloc_hook()` no longer sets the page refcount. Vendor modules that call it through an address found at runtime (for example Transsion `priority_allocate`, from its `android_vh_alloc_pages_reclaim_bypass` handler) then hand out pages with refcount 0, which are freed while still in use (`Bad page state`, RCU stalls). The script sets the refcount of such pages where the hook returns them. It changes nothing when `post_alloc_hook()` still sets the refcount (6.12.38, 6.12.58).
+
 ## Feature Combinations
 
 | Combination | Status | Reason |
